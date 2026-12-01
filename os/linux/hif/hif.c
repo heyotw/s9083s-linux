@@ -683,7 +683,6 @@ int hif_dev_insert(hif_node_st *hif_info)
             // cmd53 is ok, next for side-road configue
 #ifndef CONFIG_USB_FLAG
             wf_sdioh_config(hif_info);
-            wf_sdioh_interrupt_enable(hif_info);
 #endif
         }
     }
@@ -714,6 +713,19 @@ int hif_dev_insert(hif_node_st *hif_info)
         LOG_E("[%s] wf_hif_queue_enable failed", __func__);
         return -1;
     }
+
+#ifndef CONFIG_USB_FLAG
+    if (HIF_SDIO == hif_info->hif_type && sdio_interrupt_register(hif_info->u.sdio.func) < 0)
+    {
+        LOG_E("[%s] sdio_interrupt_register failed", __func__);
+        return -1;
+    }
+    if (HIF_SDIO == hif_info->hif_type)
+    {
+        wf_sdioh_interrupt_enable(hif_info);
+        sdio_irq_watch_start(hif_info);
+    }
+#endif
 
     /*ndev reg*/
     LOG_D("<< add nic to hif_node >>");
@@ -773,6 +785,7 @@ void  hif_dev_removed(hif_node_st *hif_info)
     if (HIF_SDIO ==hif_info->hif_type)
     {
 #ifndef CONFIG_USB_FLAG
+        sdio_irq_watch_stop(hif_info);
         wf_sdioh_interrupt_disable(hif_info);
 #endif
     }

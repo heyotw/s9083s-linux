@@ -2214,7 +2214,11 @@ exit:
 }
 
 
-static int _set_wiphy_params(struct wiphy *wiphy, wf_u32 changed)
+static int _set_wiphy_params(struct wiphy *wiphy,
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
+                             int radio_idx,
+#endif
+                             wf_u32 changed)
 {
     CFG80211_DBG();
 
@@ -2800,6 +2804,9 @@ static int _call_set_txpower(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
                              struct wireless_dev *wdev,
 #endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
+                             int radio_idx,
+#endif
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 36)) || defined(COMPAT_KERNEL_RELEASE)
                              enum nl80211_tx_power_setting type, int mbm)
 #else
@@ -2815,6 +2822,9 @@ static int _call_set_txpower(struct wiphy *wiphy,
 static int _call_get_txpower(struct wiphy *wiphy,
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
                              struct wireless_dev *wdev,
+#endif
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0))
+                             int radio_idx,
 #endif
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0))
                              unsigned int link_id,

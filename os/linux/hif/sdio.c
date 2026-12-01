@@ -1878,9 +1878,55 @@ static void sdio_irq_handle(struct sdio_func *func)
 }
 
 
-static wf_s32 sdio_interrupt_register(struct sdio_func *func)
+static uint irq_watch_ms = 250;
+module_param(irq_watch_ms, uint, 0444);
+
+static void sdio_irq_watch(struct work_struct *work)
+{
+    hif_sdio_st *sd = container_of(to_delayed_work(work), hif_sdio_st, irq_watch);
+    struct sdio_func *func = sd->func;
+    wf_u32 addr, isr;
+    wf_u16 val_set = 0;
+    wf_u8 device_id = 0;
+    wf_s32 err = 0;
+
+    sdio_claim_host(func);
+    if (sd->irq_cnt == sd->irq_watch_last)
+    {
+        addr = sdio_get_destaddr(SDIO_BASE | WL_REG_HISR, &device_id, &val_set);
+        isr = sdio_readl(func, addr, &err);
+        if (!err && isr != 0xFFFFFFFF && (isr & sd->sdio_himr & (WF_BIT(8) | WF_BIT(0))))
+        {
+            sd->irq_rescues++;
+            pr_info_ratelimited("s9083s: missed interrupt, hisr=%08x, rescue %u\n",
+                                isr, sd->irq_rescues);
+            sdio_irq_handle(func);
+        }
+    }
+    sd->irq_watch_last = sd->irq_cnt;
+    sdio_release_host(func);
+
+    queue_delayed_work(system_freezable_wq, &sd->irq_watch, msecs_to_jiffies(irq_watch_ms));
+}
+
+void sdio_irq_watch_start(hif_node_st *node)
+{
+    if (irq_watch_ms)
+        queue_delayed_work(system_freezable_wq, &node->u.sdio.irq_watch,
+                           msecs_to_jiffies(irq_watch_ms));
+}
+
+void sdio_irq_watch_stop(hif_node_st *node)
+{
+    cancel_delayed_work_sync(&node->u.sdio.irq_watch);
+}
+
+wf_s32 sdio_interrupt_register(struct sdio_func *func)
 {
     wf_s32 err;
+    wf_u32 himr = 0;
+
+    sdio_write_data(func, SDIO_BASE | WL_REG_HIMR, (wf_u8 *)&himr, 4);
 
     sdio_claim_host(func);
     err = sdio_claim_irq(func, &sdio_irq_handle);
@@ -2199,21 +2245,13 @@ static wf_s32 sdio_func_probe(struct sdio_func *func, const struct sdio_device_i
     hif_node->u.sdio.sdio_hisr_en = 0;
     hif_node->u.sdio.func = func;
     hif_node->u.sdio.irq_cnt = 0;
+    INIT_DELAYED_WORK(&hif_node->u.sdio.irq_watch, sdio_irq_watch);
     sdio_set_drvdata(func,hif_node);
 
     if(NULL != hif_node->ops->hif_init)
     {
         hif_node->ops->hif_init(hif_node);
     }
-    ret = sdio_interrupt_register(hif_node->u.sdio.func);
-
-    if(ret < 0)
-    {
-        LOG_E("interrupt_register failed");
-        return -ENODEV;
-
-    }
-
     /*insert netdev*/
     if( NULL != hif_node->ops->hif_insert_netdev )
     {

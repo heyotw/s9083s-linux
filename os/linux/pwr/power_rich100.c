@@ -1,3 +1,4 @@
+#include <linux/module.h>
 #include "wf_debug.h"
 #include "hif.h"
 #include "sdio.h"
@@ -280,6 +281,58 @@ int pwr_seq_cmd_prasing(struct hif_node_  *node,
 #define ENSEC                   WF_BIT(9)
 #define CALTMR_EN               WF_BIT(10)
 
+static uint xtal_mhz = 0;
+module_param(xtal_mhz, uint, 0444);
+static int xtal_is_40m = 0;
+
+static int read_xtal_strap(struct hif_node_ *node)
+{
+    static const struct { wf_u16 reg; wf_u8 bit; } pad[] = {
+        {0x04, 0x02}, {0x47, 0x04}, {0xa0, 0x08}, {0x48, 0x04},
+    };
+    wf_u8 save[4], back[4], strap;
+    int i, valid = 1;
+
+    for (i = 0; i < 4; i++)
+    {
+        save[i] = hif_io_read8(node, pad[i].reg, NULL);
+        hif_io_write8(node, pad[i].reg, save[i] | pad[i].bit);
+        back[i] = hif_io_read8(node, pad[i].reg, NULL);
+    }
+    strap = hif_io_read8(node, 0x44, NULL);
+    for (i = 0; i < 4; i++)
+        hif_io_write8(node, pad[i].reg, save[i]);
+    for (i = 0; i < 4; i++)
+    {
+        if (back[i] != (save[i] | pad[i].bit) || back[i] == 0xEA || back[i] == 0xFF)
+            valid = 0;
+    }
+    if (strap == 0xEA || strap == 0xFF)
+        valid = 0;
+    if (!valid)
+    {
+        LOG_E("[xtal] strap read INVALID (0x44=0x%02x), keeping 24M", strap);
+        return 0;
+    }
+    return !(strap & 0x04);
+}
+
+static void set_pll_ref_clk_sel(struct hif_node_ *node, wf_u8 sel)
+{
+    wf_u8 old = hif_io_read8(node, 0x2c, NULL);
+    wf_u16 lock;
+
+    if (((old ^ sel) & 0xf) == 0)
+        return;
+    lock = hif_io_read16(node, 0x1c, NULL);
+    if (lock & WF_BIT(8))
+        hif_io_write16(node, 0x1c, lock & ~WF_BIT(8));
+    hif_io_write8(node, 0x2c, (old & 0xf0) | (sel & 0xf));
+    hif_io_write16(node, 0x1c, lock | WF_BIT(8));
+}
+
+int power_off(struct hif_node_ *node);
+
 int power_on(struct hif_node_ *node)
 {
     int ret = 0;
@@ -346,6 +399,17 @@ int power_on(struct hif_node_ *node)
             wf_u8 value8;
             wf_u16 value16;
             wf_u32 value32;
+
+            value8 = hif_io_read8(node, REG_CR_9086X, NULL);
+            if (0x3f == (value8 & 0x3f) &&
+                0xFF != hif_io_read8(node, REG_CR_9086X + 1, NULL))
+            {
+                LOG_I("chip still running, powering it off first");
+                hif_io_write8(node, REG_CR_9086X, 0);
+                if (power_off(node) < 0)
+                    LOG_E("power off before power on failed");
+                wf_msleep(20);
+            }
 
             LOG_D("Normal mode....");
             ret = hif_io_write8(node, 0xac, 0x02);
@@ -516,7 +580,15 @@ int power_on(struct hif_node_ *node)
 
         value32 = hif_io_read32(node, 0x24,NULL);
         LOG_I("clk value32:0x%x",value32);
-        ret = hif_io_write32(node, 0x24, 0x350016ef);
+        if (node->hif_type == NIC_SDIO)
+        {
+            xtal_is_40m = read_xtal_strap(node);
+            if (xtal_mhz == 40 || xtal_mhz == 24)
+                xtal_is_40m = (xtal_mhz == 40);
+            LOG_I("[xtal] using %s", xtal_is_40m ? "40M" : "24M");
+            set_pll_ref_clk_sel(node, xtal_is_40m ? 0x0 : 0xe);
+        }
+        ret = hif_io_write32(node, 0x24, xtal_is_40m ? 0x3500180b : 0x350016ef);
         if( WF_RETURN_FAIL == ret)
         {
             LOG_E("[%s] DXX0_EN_ADDR failed, check!!!",__func__);

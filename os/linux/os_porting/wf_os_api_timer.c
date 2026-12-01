@@ -59,7 +59,11 @@ wf_inline int wf_os_api_timer_set (wf_os_api_timer_t *ptimer, wf_u32 intv_ms)
 
 wf_inline int wf_os_api_timer_unreg (wf_os_api_timer_t *ptimer)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 15, 0)
+    timer_delete(ptimer);
+#else
     del_timer(ptimer);
+#endif
     return 0;
 }
 

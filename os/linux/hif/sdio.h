@@ -30,6 +30,12 @@
 #define MIN_RXD_SIZE      24
 #endif
 
+struct sdio_func;
+wf_s32 sdio_interrupt_register(struct sdio_func *func);
+struct hif_node_;
+void sdio_irq_watch_start(struct hif_node_ *node);
+void sdio_irq_watch_stop(struct hif_node_ *node);
+
 #define SDIO_BASE                   0x10250000
 
 #define WL_REG_HIMR                 0x9004
@@ -115,6 +121,9 @@ typedef struct hif_sdio_management_
 	wf_u64 rx_count;
 	wf_u64 rx_pkt_num;
     void *current_irq;
+    struct delayed_work irq_watch;
+    u64 irq_watch_last;
+    wf_u32 irq_rescues;
 }hif_sdio_st;
 
 int sdio_init(void);

@@ -214,6 +214,13 @@ int scan_setting (nic_info_st *pnic_info)
         wf_mlme_get_connect(pnic_info, &is_connected);
         if (is_connected)
         {
+            wdn_net_info_st *pwdn = ((mlme_info_t *)pnic_info->mlme_info)->pwdn_info;
+            if (pwdn && pwdn->channel)
+            {
+                pscan_info->chnl_bak.number = pwdn->channel;
+                pscan_info->chnl_bak.width  = pwdn->bw_mode;
+                pscan_info->chnl_bak.offset = pwdn->channle_offset;
+            }
             null_data_frame_send(pnic_info);
 #ifdef CONFIG_LPS
             wf_lps_wakeup(pnic_info, LPS_CTRL_SCAN, 0);

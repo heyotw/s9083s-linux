@@ -637,6 +637,9 @@ int wf_hw_info_set_channnel_bw(nic_info_st *nic_info,
     wf_u8 center_ch;
     wf_u32 uarg[7]= {0};
 
+    if (0 == channel)
+        return WF_RETURN_OK;
+
     center_ch = do_query_center_ch(cw, channel, offset);
 
     if (NIC_USB == nic_info->nic_type)

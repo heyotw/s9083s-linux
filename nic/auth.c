@@ -25,8 +25,8 @@
 #define AUTH_WARN(fmt, ...)     LOG_W("[%s:%d]"fmt, __func__, __LINE__, ##__VA_ARGS__)
 #define AUTH_ERROR(fmt, ...)    LOG_E("[%s:%d]"fmt, __func__, __LINE__, ##__VA_ARGS__)
 
-#define AUTH_REQ_RESEND_TIMES   3
-#define AUTH_RSP_TIMEOUT        50
+#define AUTH_REQ_RESEND_TIMES   6
+#define AUTH_RSP_TIMEOUT        200
 
 /* function declaration */
 
